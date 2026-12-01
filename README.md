@@ -1,145 +1,260 @@
 <div align="center">
 
-# Stark Group Vehicle Management System
+# Stark Group Vehicle Management System (VMS)
 
-**A full-stack fleet administration app built with Flutter Web and Spring Boot.**
+**A full-stack fleet management platform built with Flutter Web and Spring Boot.**
 
-Assignment 1 for the Datavvy Academy course *Build a Full-Stack Web App with Flutter & Spring Boot*.
-
-[Live application](https://vms-assignment1.netlify.app/) · [Video demo](https://github.com/user-attachments/assets/c17bb439-bb75-4b62-8ce6-d76c799eb74d)
+Assignment 2 for the Datavvy Academy course *Build a Full-Stack Web App with Flutter & Spring Boot* — extending the core VMS into a production-style fleet management system.
 
 </div>
 
 ## Overview
 
-The Vehicle Management System (VMS) provides an authenticated interface for managing a vehicle fleet. Users can register, search, update, and delete vehicles through a responsive Flutter Web application. A Spring Boot REST API enforces authentication and business rules and stores records in PostgreSQL.
+The Stark Group Vehicle Management System (VMS) provides an authenticated, responsive web portal for managing an enterprise vehicle fleet. Built with **Clean Architecture** on both Flutter Web (`flutter_bloc` / Cubit, Dio) and Spring Boot 3.2.5 (REST API, JWT Security, Spring Data JPA, PostgreSQL), Assignment 2 adds **10 advanced fleet management capabilities**:
 
-## Features
+1. **Vehicle Document Upload** — Upload and download Registration, Tax Token, Insurance, Fitness Certificate, Route Permit, Pollution Certificate, and other compliance documents (`multipart/form-data`).
+2. **Document Expiry Tracking** — Store issue/expiry dates and compute `VALID`, `EXPIRING_SOON`, `EXPIRED`, and `NO_EXPIRY` indicators with remaining/overdue day counts.
+3. **Vehicle Maintenance Management** — Record service date, maintenance type, cost, workshop/vendor, odometer reading, and notes.
+4. **Maintenance History** — View chronological per-vehicle maintenance logs and total service spend.
+5. **Vehicle Status Management** — Full support for `ACTIVE`, `INACTIVE`, and `MAINTENANCE` states via forms and quick status chips (`PATCH /api/vehicles/{id}/status`).
+6. **Vehicle Search** — Server-side search across vehicle number (primary), brand, model, owner name, color, and assigned driver.
+7. **Server-Side Filtering, Sorting & Pagination** — JPA `Specification` + `Pageable` filtering by status, type, driver, and search query, with sortable columns and selectable page sizes (`10`, `20`, `30`, `50`).
+8. **Driver Management** — Full Driver CRUD with license number uniqueness, license expiry tracking, contact info, and driver status (`ACTIVE`, `ON_LEAVE`, `INACTIVE`).
+9. **Driver–Vehicle Assignment** — Assign or reassign a driver to any vehicle via the vehicle form or quick assignment (`PATCH /api/vehicles/{id}/assign-driver`).
+10. **Dashboard & Summary** — Real-time KPI cards, interactive charts (Fleet Status Donut Chart, Document Compliance Bar, Maintenance Spend Breakdown), document expiry alerts, recent maintenance logs, and a Driver Directory with detail modals.
 
-- JWT-based administrator login
-- Responsive dashboard with desktop table and mobile cards
-- Vehicle create, read, update, and delete operations
-- Search by vehicle number, brand, model, owner, or color
-- Duplicate vehicle-number validation
-- Client-side pagination with selectable page sizes
-- Manufacturing year and registration date pickers
-- Active/inactive vehicle status
-- Dark and light themes
-- PostgreSQL persistence and repeatable sample-data seeding
+---
 
 ## Technology stack
 
 | Area | Technologies |
 |---|---|
-| Frontend | Flutter Web, Dart, `flutter_bloc` / Cubit, Dio |
-| Frontend architecture | Clean Architecture |
+| Frontend | Flutter Web, Dart, `flutter_bloc` / Cubit, Dio, `file_picker`, `intl` |
+| Frontend architecture | Clean Architecture (Presentation / Domain / Data) |
 | Backend | Java 21, Spring Boot 3.2.5, Spring Security, Spring Data JPA |
-| API and authentication | REST / JSON, JWT |
-| Database | PostgreSQL, Neon |
+| API and authentication | REST / JSON, Multipart File Upload, JWT (`jjwt`) |
+| Database | PostgreSQL (Neon in production, H2 PostgreSQL-mode for tests) |
 | ORM | Hibernate |
 | Build tools | Maven 3.9.x, Flutter SDK |
 | Frontend hosting | Netlify |
-| Backend hosting | Render Web Service using Docker |
+| Backend hosting | Render Web Service (Docker) |
 | Local container workflow | Docker, Docker Compose |
-| Source control / deploy trigger | GitHub |
+
+---
 
 ## Architecture
 
+### Deployment architecture
+
 ```mermaid
 flowchart LR
-    Browser[User browser]
+    Browser[User Browser]
     Netlify[Netlify<br/>Flutter Web]
     Render[Render<br/>Spring Boot REST API]
     Neon[(Neon<br/>PostgreSQL)]
+    Storage[(Local / Volume<br/>Document Storage)]
 
     Browser -->|HTTPS| Netlify
-    Netlify -->|JSON API + JWT| Render
+    Netlify -->|JSON + Multipart + JWT| Render
     Render -->|JDBC over TLS| Neon
+    Render -->|Read / Write Files| Storage
 ```
+
+### Full-stack clean architecture
 
 ```mermaid
 flowchart TB
     subgraph Frontend[Flutter Web - Clean Architecture]
-        UI[Pages and widgets] --> Cubit[ Cubits ]
-        Cubit --> Domain[Domain repositories]
-        Domain --> Data[Data repositories]
-        Data --> Remote[Remote data sources]
+        UI[Dashboard, Vehicles, Drivers, Detail Dialogs] --> Cubits[Cubits: Auth, Dashboard, Vehicle, Detail, Driver]
+        Cubits --> Domain[Domain Entities & Repository Interfaces]
+        Domain --> Data[Repository Implementations]
+        Data --> Remote[Dio Remote Data Sources]
     end
-    Remote -->|Dio / REST| API[Spring Boot controllers]
-    API --> Service[Service layer]
-    Service --> Repository[Spring Data JPA repository]
-    Repository --> DB[(PostgreSQL)]
-    API -. Login returns JWT .-> Cubit
-    Cubit -. Bearer token on protected calls .-> API
+    Remote -->|REST API + Bearer JWT| API[Spring Boot Controllers]
+    API --> Service[Service Layer & FileStorageService]
+    Service --> Repo[Spring Data JPA & Specifications]
+    Repo --> DB[(PostgreSQL)]
+    Service --> Disk[(Upload Directory)]
 ```
+
+### Database entity-relationship diagram
+
+```mermaid
+erDiagram
+    DRIVERS ||--o{ VEHICLES : "assigned to"
+    VEHICLES ||--o{ VEHICLE_DOCUMENTS : "has"
+    VEHICLES ||--o{ MAINTENANCE_RECORDS : "logs"
+
+    DRIVERS {
+        bigint id PK
+        varchar full_name
+        varchar license_number UK
+        varchar phone
+        varchar email
+        date license_expiry_date
+        varchar address
+        varchar status
+        timestamp created_at
+        timestamp updated_at
+    }
+
+    VEHICLES {
+        bigint id PK
+        varchar vehicle_number UK
+        varchar brand
+        varchar model
+        varchar type
+        varchar color
+        int year
+        varchar owner_name
+        varchar status
+        date registration_date
+        bigint driver_id FK
+        timestamp created_at
+        timestamp updated_at
+    }
+
+    VEHICLE_DOCUMENTS {
+        bigint id PK
+        bigint vehicle_id FK
+        varchar document_type
+        varchar document_number
+        varchar title
+        date issue_date
+        date expiry_date
+        varchar file_name
+        varchar stored_file_name
+        varchar content_type
+        bigint file_size
+        varchar notes
+        timestamp created_at
+        timestamp updated_at
+    }
+
+    MAINTENANCE_RECORDS {
+        bigint id PK
+        bigint vehicle_id FK
+        date maintenance_date
+        varchar maintenance_type
+        decimal cost
+        varchar workshop_vendor
+        int odometer_reading
+        varchar notes
+        timestamp created_at
+        timestamp updated_at
+    }
+```
+
+### Document upload & expiry tracking flow
+
+```mermaid
+sequenceDiagram
+    actor Admin
+    participant UI as Flutter VehicleDetailDialog
+    participant API as VehicleDocumentController
+    participant Storage as LocalFileStorageService
+    participant DB as PostgreSQL
+
+    Admin->>UI: Select file, type & expiry date
+    UI->>API: POST /api/vehicles/{id}/documents (multipart/form-data + JWT)
+    API->>Storage: storeFile(file) with UUID filename
+    Storage-->>API: storedFileName
+    API->>DB: INSERT into vehicle_documents
+    DB-->>API: Saved VehicleDocument
+    API-->>UI: 201 Created + expiryStatus (VALID / EXPIRING_SOON / EXPIRED)
+    UI-->>Admin: Refresh Documents tab & compliance badge
+```
+
+---
 
 ## Screenshots
 
-### Landing page
+> Add your screenshots in the sections below after capturing them.
 
-<img width="1912" height="913" alt="Landing page" src="https://github.com/user-attachments/assets/98194c5a-2ffb-4b08-b4b2-ac434241e04d" />
+### Dashboard & Analytics Charts
 
-### Login validation
+<!-- Add Dashboard & Charts screenshot here -->
 
-<img width="1920" height="877" alt="Login validation" src="https://github.com/user-attachments/assets/a470de13-62a8-4929-afa1-1aa2b0bbea80" />
+### Driver Details & Directory on Dashboard
 
-### Dashboard and pagination
+<!-- Add Dashboard Driver Details screenshot here -->
 
-<img width="1235" height="856" alt="Dashboard with pagination" src="https://github.com/user-attachments/assets/ca60fe02-f0df-426f-9539-2932faf94928" />
+### Vehicles List (Search, Filters, Sorting & Server-Side Pagination)
 
-<img width="1918" height="916" alt="Vehicle dashboard" src="https://github.com/user-attachments/assets/3e08823e-a2a2-4048-b56b-9439bab4a7c4" />
+<!-- Add Vehicles Table & Filters screenshot here -->
 
-### Dark mode
+### Vehicle Details — Overview, Quick Status & Driver Assignment
 
-<img width="1666" height="818" alt="Dark mode" src="https://github.com/user-attachments/assets/3fae6090-c143-4eb5-8845-0255bf9c64e4" />
+<!-- Add Vehicle Details Overview screenshot here -->
 
-### Vehicle management
+### Vehicle Details — Compliance Documents & Expiry Tracking
 
-<img width="1682" height="713" alt="Register vehicle" src="https://github.com/user-attachments/assets/c867443d-ccea-41ab-891d-b7b863ef84c2" />
+<!-- Add Vehicle Documents & Upload screenshot here -->
 
-<img width="1752" height="791" alt="Edit vehicle" src="https://github.com/user-attachments/assets/a4caeb07-1702-4969-93c0-456a073b7216" />
+### Vehicle Details — Maintenance History & Service Log
 
-### Search and responsive layout
+<!-- Add Maintenance History screenshot here -->
 
-<img width="1588" height="807" alt="Search vehicles" src="https://github.com/user-attachments/assets/9c5d35bc-bd74-4a3c-87ab-42a37a5bca97" />
+### Driver Management (CRUD)
 
-<img width="456" height="808" alt="Responsive mobile layout" src="https://github.com/user-attachments/assets/9396151e-1ad1-482c-b4b3-33731b64b954" />
+<!-- Add Driver Management screenshot here -->
+
+### Responsive Mobile View & Dark Mode
+
+<!-- Add Mobile View & Dark Mode screenshots here -->
+
+---
 
 ## Repository layout
 
 ```text
-assignment1/
+assignment2/
 ├── .env-example
 ├── Dockerfile
 ├── compose.yaml
 ├── run.sh
-├── docs/adr/                         # Architecture decision records
+├── docs/adr/                                 # Architecture decision records
 ├── vms-backend/
 │   ├── pom.xml
 │   └── src/
 │       ├── main/java/com/starkgroup/vms/
-│       │   ├── config/               # Security, CORS, web configuration
-│       │   ├── controller/
-│       │   ├── dto/
-│       │   ├── entity/
-│       │   ├── exception/
-│       │   ├── repository/
-│       │   ├── security/             # JWT authentication
-│       │   └── service/
+│       │   ├── config/                       # Security, CORS, Web configuration
+│       │   ├── controller/                   # Auth, Dashboard, Vehicle, Document, Maintenance, Driver
+│       │   ├── dto/                          # Request & Response DTOs + PageResponse<T>
+│       │   ├── entity/                       # Vehicle, Driver, VehicleDocument, MaintenanceRecord
+│       │   ├── enums/                        # VehicleStatus, VehicleType, DriverStatus, DocumentType, etc.
+│       │   ├── exception/                    # GlobalExceptionHandler & custom exceptions
+│       │   ├── mapper/                       # Entity <-> DTO mappers
+│       │   ├── repository/                   # JPA repositories & Specifications
+│       │   ├── security/                     # JWT authentication filter & provider
+│       │   └── service/                      # Business logic & LocalFileStorageService
 │       ├── main/resources/
 │       │   ├── application.properties
-│       │   └── data.sql
-│       └── test/java/
+│       │   └── data.sql                      # Idempotent schema constraint & sample data seed
+│       └── test/
+│           ├── java/com/starkgroup/vms/      # Unit & MockMvc integration tests
+│           └── resources/application.properties # In-memory H2 test profile
 └── vms-frontend/
-    ├── web/_redirects                # Netlify Flutter route fallback
+    ├── web/_redirects                        # Netlify Flutter route fallback
     ├── pubspec.yaml
     ├── lib/
-    │   ├── core/
-    │   ├── data/
-    │   ├── domain/
+    │   ├── core/                             # Constants, network (Dio), theme, validators, file downloader
+    │   ├── data/                             # Remote data sources, models, repository impls
+    │   ├── domain/                           # Entities & repository interfaces
     │   └── presentation/
+    │       ├── app/                          # VmsApp & AuthGate
+    │       ├── auth/                         # LoginPage
+    │       ├── blocs/                        # AuthCubit, DashboardCubit, VehicleCubit, VehicleDetailCubit, DriverCubit
+    │       ├── dashboard/                    # DashboardPage (KPIs, alerts, maintenance, drivers)
+    │       ├── drivers/                      # DriverPage & DriverFormDialog
+    │       ├── landing/                      # LandingPage
+    │       ├── shell/                        # MainShellPage (NavigationRail / BottomNav)
+    │       ├── vehicles/                     # VehiclePage, VehicleFormDialog, VehicleDetailDialog
+    │       └── widgets/                      # StatusBadge, DashboardChartsSection, ConfirmDeleteDialog
     └── test/
 ```
+
+---
 
 ## Run locally
 
@@ -150,7 +265,7 @@ assignment1/
 - Flutter SDK with web support
 - Chrome
 - Bash (Git Bash on Windows)
-- PostgreSQL (local server for the default local setup)
+- PostgreSQL (local server or Neon hosted PostgreSQL)
 
 ### Configure environment
 
@@ -177,23 +292,34 @@ API_BASE_URL=http://localhost:8081/api
 CORS_ALLOWED_ORIGINS="https://vms-assignment1.netlify.app,http://localhost:8080"
 ```
 
-Keep `.env` private; Git ignores it. Never commit database credentials or application secrets. `ADMIN_PASSWORD` must contain at least 12 characters, and `JWT_SECRET` must contain at least 32 characters.
+Keep `.env` private; Git ignores it. `ADMIN_PASSWORD` must contain at least 12 characters, and `JWT_SECRET` must contain at least 32 characters.
 
-If Java, Maven, or Flutter are not on `PATH`, set `JAVA_HOME`, `MAVEN_CMD`, and `FLUTTER_CMD` in `.env`. For Git Bash on Windows, use forward-slash paths, for example `JAVA_HOME="F:/jdk-21"` and `MAVEN_CMD=" F:/apache-maven/bin/mvn.cmd"`.
+If Java, Maven, or Flutter are not on `PATH`, set `JAVA_HOME`, `MAVEN_CMD`, and `FLUTTER_CMD` in `.env` (for Git Bash on Windows, use forward-slash paths such as `JAVA_HOME="F:/jdk-21.0.6"` and `MAVEN_CMD="F:/apache-maven/bin/mvn.cmd"`).
 
-Create a PostgreSQL database named `vmsdb` (or set another `DB_NAME`). On startup, Hibernate updates the schema and `data.sql` seeds sample vehicles.
-
-To run locally against Neon or another hosted PostgreSQL provider, additionally set `SPRING_DATASOURCE_URL` (a JDBC URL with `sslmode=require`), `SPRING_DATASOURCE_USERNAME`, and `SPRING_DATASOURCE_PASSWORD` in `.env`. Keep `DB_PASSWORD` non-empty as well because the launcher validates it.
+To run locally against Neon or another hosted PostgreSQL provider, additionally set `SPRING_DATASOURCE_URL` (a JDBC URL with `sslmode=require`), `SPRING_DATASOURCE_USERNAME`, and `SPRING_DATASOURCE_PASSWORD` in `.env`.
 
 ### Start the backend and frontend
 
-Run from the repository root:
+Run both together from the repository root:
 
 ```bash
 bash ./run.sh
 ```
 
-The script loads `.env`, fetches Flutter packages, starts Spring Boot and Flutter Web, and stops both processes when you press **Ctrl+C**.
+Or run them separately in two terminals:
+
+```bash
+# Terminal 1 — Spring Boot Backend (:8081)
+set -a && source .env && set +a
+cd vms-backend && "$MAVEN_CMD" spring-boot:run
+```
+
+```bash
+# Terminal 2 — Flutter Web Frontend (:8080)
+cd vms-frontend
+flutter pub get
+flutter run -d chrome --web-port=8080 --dart-define=API_BASE_URL=http://localhost:8081/api
+```
 
 | Service | Local URL |
 |---|---|
@@ -202,86 +328,103 @@ The script loads `.env`, fetches Flutter packages, starts Spring Boot and Flutte
 
 ### Run the backend in Docker
 
-`docker compose up --build` runs the backend container only. Configure `.env` for a database reachable from the container; for PostgreSQL running on the same host, use `host.docker.internal` for `DB_HOST`. Ensure Docker Desktop is running with its Linux engine enabled.
+`docker compose up --build` runs the backend container. Configure `.env` for a database reachable from the container (`host.docker.internal` for local PostgreSQL, or your Neon URL).
 
-## Deployment technologies
-
-| Technology | Use in this project |
-|---|---|
-| Netlify | Hosts the Flutter Web frontend |
-| Render | Hosts the Spring Boot backend as a Docker Web Service |
-| Docker | Packages the backend for deployment |
-| Neon | Provides the managed PostgreSQL database |
-| GitHub | Stores the source repository and triggers deployments |
+---
 
 ## API reference
 
-All vehicle endpoints require an `Authorization: Bearer <JWT>` header.
+All endpoints except `/api/auth/**` require an `Authorization: Bearer <JWT>` header.
+
+### Authentication & Dashboard
 
 | Method | Endpoint | Purpose |
 |---|---|---|
 | `POST` | `/api/auth/login` | Authenticate and receive a JWT |
-| `GET` | `/api/vehicles` | List vehicles |
-| `GET` | `/api/vehicles/{id}` | Get a vehicle |
+| `GET` | `/api/dashboard/summary` | Fleet KPIs, driver stats, document expiry alerts, maintenance spend & recent logs |
+
+### Vehicles
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| `GET` | `/api/vehicles` | Paged list with `query`, `status`, `type`, `driverId`, `page`, `size`, `sortBy`, `sortDir` |
+| `GET` | `/api/vehicles/all` | Unpaged list of all vehicles |
+| `GET` | `/api/vehicles/search?query=...` | Search vehicles across number, brand, model, owner, color, and driver |
+| `GET` | `/api/vehicles/{id}` | Get vehicle details including driver & compliance/maintenance counts |
 | `POST` | `/api/vehicles` | Create a vehicle |
 | `PUT` | `/api/vehicles/{id}` | Update a vehicle |
-| `DELETE` | `/api/vehicles/{id}` | Delete a vehicle |
-| `GET` | `/api/vehicles/search?query=Audi` | Search vehicles |
+| `PATCH` | `/api/vehicles/{id}/status` | Update vehicle status (`ACTIVE`, `INACTIVE`, `MAINTENANCE`) |
+| `PATCH` | `/api/vehicles/{id}/assign-driver` | Assign or unassign a driver (`{ "driverId": Long \| null }`) |
+| `DELETE` | `/api/vehicles/{id}` | Delete a vehicle and its documents/maintenance records |
 
-### Vehicle rules
+### Vehicle Documents
 
-- Vehicle number is required, 2–50 characters, normalized to uppercase, and unique.
-- Brand, model, color, and owner are required.
-- Manufacturing year must be between 1886 and 2100.
-- Vehicle type, status, and registration date are required.
-- Duplicate vehicle numbers return HTTP `409 Conflict`.
+| Method | Endpoint | Purpose |
+|---|---|---|
+| `GET` | `/api/vehicles/{vehicleId}/documents` | List documents for a vehicle with computed `expiryStatus` & `daysUntilExpiry` |
+| `POST` | `/api/vehicles/{vehicleId}/documents` | Upload a document (`multipart/form-data`: `file`, `documentType`, `documentNumber`, `title`, `issueDate`, `expiryDate`, `notes`) |
+| `GET` | `/api/documents/{documentId}/download` | Download the uploaded document file |
+| `DELETE` | `/api/documents/{documentId}` | Delete a document and its stored file |
+
+### Maintenance History
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| `GET` | `/api/vehicles/{vehicleId}/maintenance` | View maintenance history for a vehicle (newest first) |
+| `POST` | `/api/vehicles/{vehicleId}/maintenance` | Add a maintenance record |
+| `PUT` | `/api/maintenance/{id}` | Update a maintenance record |
+| `DELETE` | `/api/maintenance/{id}` | Delete a maintenance record |
+
+### Drivers
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| `GET` | `/api/drivers` | Paged driver list with `query`, `status`, `page`, `size`, `sortBy`, `sortDir` |
+| `GET` | `/api/drivers/all` | Unpaged driver list (used for assignment dropdowns) |
+| `GET` | `/api/drivers/{id}` | Get driver details |
+| `POST` | `/api/drivers` | Create a driver |
+| `PUT` | `/api/drivers/{id}` | Update a driver |
+| `DELETE` | `/api/drivers/{id}` | Delete a driver (unassigns any linked vehicles) |
+
+### Validation & Business Rules
+
+- **Vehicle number:** required, 2–50 characters, normalized to uppercase, unique (`409 Conflict` on duplicates).
+- **Vehicle status:** `ACTIVE`, `INACTIVE`, or `MAINTENANCE`.
+- **Document expiry:** `EXPIRED` if before today, `EXPIRING_SOON` if within `app.document.expiring-soon-days` (default 30 days), `VALID` otherwise. `expiryDate` cannot be earlier than `issueDate`.
+- **Driver license number:** required, 3–60 characters, normalized to uppercase, unique (`409 Conflict` on duplicates).
+- **Maintenance cost:** required and `>= 0`.
+
+---
 
 ## Testing
 
-Run backend tests from the repository root in Bash:
+Run backend unit and integration tests (uses in-memory H2 in PostgreSQL compatibility mode):
 
 ```bash
-set -a
-source .env
-set +a
-"$MAVEN_CMD" -f vms-backend/pom.xml clean test
+export JAVA_HOME="/f/jdk-21.0.6"
+export PATH="$JAVA_HOME/bin:$PATH"
+/f/apache-maven/bin/mvn.cmd -f vms-backend/pom.xml clean test
 ```
 
-Run Flutter checks:
+Run Flutter static analysis and tests:
 
 ```bash
-(
-  cd vms-frontend
-  "$FLUTTER_CMD" analyze
-  "$FLUTTER_CMD" test
-)
+cd vms-frontend
+flutter analyze
+flutter test
 ```
+
+---
 
 ## Troubleshooting
 
-### Render reports no open ports
+- **Render reports no open ports:** Confirm `PORT=10000` (or matching port) is set in Render.
+- **Render fails while creating `userDetailsService`:** Set non-empty `ADMIN_USERNAME` and `ADMIN_PASSWORD` (at least 12 characters) in Render.
+- **Database connection fails:** Verify Neon host, database, role, and password; JDBC URL must include `sslmode=require`.
+- **Browser reports a CORS error:** Set `CORS_ALLOWED_ORIGINS` in Render to the exact Netlify origin with no trailing slash.
+- **Frontend cannot reach the API:** Verify `API_BASE_URL` points to the public Render URL ending with `/api` and rebuild Netlify.
 
-Check the Render environment and confirm `PORT=10000` is set. Verify startup logs show Tomcat binding to that same port; the application is configured to read `PORT`.
-
-### Render fails while creating `userDetailsService`
-
-Set non-empty `ADMIN_USERNAME` and `ADMIN_PASSWORD` in Render. The password must have at least 12 characters. Local `.env` values are not automatically available to Render.
-
-### Database authentication or connection fails
-
-Verify the Neon host, database, role, and password in Render. The JDBC URL must use `sslmode=require`. Rotate any database password that has been exposed and update the Render environment value.
-
-### Browser reports a CORS error
-
-Set `CORS_ALLOWED_ORIGINS` in Render to the exact Netlify origin, with no path or trailing slash, for example `https://vms-assignment1.netlify.app`. Redeploy the backend after changing it.
-
-### Netlify build fails cloning Flutter
-
-Use the Flutter SDK-reuse build command in the Netlify section above. If needed, retry once with **Clear cache and deploy site**.
-
-### Frontend cannot reach the API
-
-Check that Netlify’s `API_BASE_URL` is the public Render URL ending with `/api`, then trigger a new Netlify build.
+---
 
 ## Architecture decision records
 
@@ -296,6 +439,5 @@ Check that Netlify’s `API_BASE_URL` is the public Render URL ending with `/api
 ## Security notes
 
 - Keep `.env`, database credentials, admin passwords, and JWT secrets out of Git.
-- Use unique, strong passwords for the admin account and database.
-- Restrict CORS to trusted frontend origins.
-- For a production system, replace the single in-memory administrator with persistent user management, adopt database migrations, and review token storage and authorization policies.
+- Uploaded files are stored with sanitized UUID-prefixed filenames and path-traversal checks.
+- Restrict `CORS_ALLOWED_ORIGINS` to trusted frontend origins in production.
