@@ -1,0 +1,11 @@
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    env_file:
+      - .env
+    environment:
+      PORT: ${SERVER_PORT:-8081}
+    ports:
+      - "${SERVER_PORT:-8081}:${SERVER_PORT:-8081}"
