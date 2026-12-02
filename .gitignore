@@ -16,6 +16,8 @@ vms-backend/.mvn/
 # Spring Boot local runtime data
 vms-backend/data/*.mv.db
 vms-backend/data/*.trace.db
+uploads/
+vms-backend/uploads/
 
 # Flutter / Dart
 vms-frontend/.dart_tool/
