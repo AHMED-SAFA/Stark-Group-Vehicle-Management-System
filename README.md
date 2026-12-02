@@ -25,6 +25,12 @@ The Stark Group Vehicle Management System (VMS) provides an authenticated, respo
 
 ---
 
+## Demo
+
+[See the demo video](https://drive.google.com/file/d/1Ie9zNCx0VpJrJ1jHWK2MhYvDUrFzTA_r/view?usp=sharing)
+
+---
+
 ## Technology stack
 
 | Area | Technologies |
