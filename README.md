@@ -173,44 +173,6 @@ sequenceDiagram
 
 ---
 
-## Screenshots
-
-> Add your screenshots in the sections below after capturing them.
-
-### Dashboard & Analytics Charts
-
-<!-- Add Dashboard & Charts screenshot here -->
-
-### Driver Details & Directory on Dashboard
-
-<!-- Add Dashboard Driver Details screenshot here -->
-
-### Vehicles List (Search, Filters, Sorting & Server-Side Pagination)
-
-<!-- Add Vehicles Table & Filters screenshot here -->
-
-### Vehicle Details — Overview, Quick Status & Driver Assignment
-
-<!-- Add Vehicle Details Overview screenshot here -->
-
-### Vehicle Details — Compliance Documents & Expiry Tracking
-
-<!-- Add Vehicle Documents & Upload screenshot here -->
-
-### Vehicle Details — Maintenance History & Service Log
-
-<!-- Add Maintenance History screenshot here -->
-
-### Driver Management (CRUD)
-
-<!-- Add Driver Management screenshot here -->
-
-### Responsive Mobile View & Dark Mode
-
-<!-- Add Mobile View & Dark Mode screenshots here -->
-
----
-
 ## Repository layout
 
 ```text
@@ -263,6 +225,12 @@ assignment2/
 ---
 
 ## Run locally
+
+### Login Credentials
+
+| User name | Password |
+|---|---|
+| admin | safa123456789 |
 
 ### Prerequisites
 
